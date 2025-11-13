@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>手机彩色弹窗（低重叠版）</title>
+    <style>
+        /* 文本框样式：固定大小、圆角、阴影、可拖动 */
+        .popup {
+            position: absolute;
+            width: 200px;
+            height: 70px;
+            padding: 15px;
+            box-sizing: border-box;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            font-family: "微软雅黑", Arial, sans-serif;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: move;
+            user-select: none;
+            z-index: 1000;
+        }
+
+        /* 页面背景 */
+        body {
+            margin: 0;
+            padding: 0;
+            height: 100vh;
+            background-color: #f5f5f5;
+            overflow: hidden;
+        }
+
+        /* 加载提示 */
+        .loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 18px;
+            color: #666;
+        }
+    </style>
+</head>
+<body>
+    <div class="loading">故事的开始...</div>
+
+    <script>
+        // 可自定义配置
+        const TEXT_CONTENTS = [
+			"沈星回",
+			"shen xing hui",
+			"毛绒陷阱",
+			"时光碎片",
+			"流光轻跃",
+			"逐光破影",
+			"逐光迷心",
+			"心动变曲",
+			"味蕾突袭",
+			"银瀑奏鸣",
+			"星辰有信",
+			"来自星轨间",
+			"虚构妄想",
+			"夜誓迷月",
+			"夜誓烬歌",
+			"夕花显影",
+			"雾色勾勒",
+			"沁凉瞬击",
+			"寸寸热潮",
+			"星泊地",
+			"馥情一隅",
+			"聆花意",
+			"十月十六日",
+			"祁煜",
+			"qi yu",
+            "花落未夏",
+            "闻香",
+            "深海醉金",
+            "深海成诺",
+            "焰火如誓",
+            "酌意邀礼",
+            "此生奇遇",
+            "唇畔絮语",
+            "神殿日落",
+            "神殿秘约",
+            "煦日私旅",
+            "以花之名",
+            "纵我沉沦",
+            "长思入画",
+            "画琳琅",
+            "秘焰沸腾",
+            "摇尾时刻",
+            "潮间带",
+            "沉入无尽海",
+            "盈盈摇曳",
+            "雾海神临",
+            "雾海离歌",
+            "声浪复燃",
+            "狂热剂量",
+			"三月六日"
+			
+        ];
+
+        const TEXT_COLORS = [
+            "#ef4f77", "red", "#00FF00", "green", "#0000FF", "blue",
+            "#FFFF00", "yellow", "#FF00FF", "fuchsia", "#00FFFF", "cyan",
+            "#aaaaff", "white", "#FFA500", "orange", "#8A2BE2", "blueviolet", "#FFFFFF", "white"
+        ];
+
+        const BG_COLORS = [
+            "#ffaaff", "black", "#aaffff", "darkslategray",
+            "#55aaff", "steelblue", "#aa557f", 
+            "#aaff00", "gray40", "#999999", "gray60","#ededed", "white"
+        ];
+
+        const POPUP_SPEED = 150;
+        const MAX_OVERLAP_PERCENT = 30; // 最大重叠百分比
+        const MAX_RETRY = 20; // 最大重试次数
+        
+        // 存储所有弹窗元素
+        const allPopups = [];
+
+        window.onload = () => {
+            document.querySelector(".loading").remove();
+
+            setTimeout(() => {
+                TEXT_CONTENTS.forEach((text, index) => {
+                    setTimeout(() => createPopup(text), index * POPUP_SPEED);
+                });
+            }, 300);
+        };
+
+        // 创建单个弹窗
+        function createPopup(text) {
+            // 随机选择颜色
+            let textColor = TEXT_COLORS[Math.floor(Math.random() * TEXT_COLORS.length)];
+            let bgColor = BG_COLORS[Math.floor(Math.random() * BG_COLORS.length)];
+
+            // 避免文字和背景颜色太接近
+            while (
+                (textColor.toLowerCase() === "white" || textColor === "#FFFFFF") &&
+                (bgColor.toLowerCase() === "gray60" || bgColor === "#999999") ||
+				(textColor.toLowerCase() === "yellow" || textColor === "#FFFF00") &&
+				(bgColor.toLowerCase() === "white" || bgColor === "#FFFFFF") ||
+				(textColor.toLowerCase() === "white" || textColor === "#FFFFFF") &&
+				(bgColor.toLowerCase() === "white" || bgColor === "#FFFFFF") ||
+				(textColor.toLowerCase() === "green" || textColor === "#00FF00") &&
+				(bgColor.toLowerCase() === "white" || bgColor === "#FFFFFF")
+				
+            ) {
+                textColor = TEXT_COLORS[Math.floor(Math.random() * TEXT_COLORS.length)];
+                bgColor = BG_COLORS[Math.floor(Math.random() * BG_COLORS.length)];
+            }
+
+            // 创建弹窗元素
+            const popup = document.createElement("div");
+            popup.className = "popup";
+            popup.textContent = text;
+            popup.style.color = textColor;
+            popup.style.backgroundColor = bgColor;
+            
+            // 获取弹窗尺寸
+            const popupWidth = 200;
+            const popupHeight = 70;
+            const screenWidth = window.innerWidth;
+            const screenHeight = window.innerHeight;
+            const maxX = screenWidth - popupWidth;
+            const maxY = screenHeight - popupHeight;
+
+            // 找到合适的位置（重叠度小于30%）
+            let x, y;
+            let retryCount = 0;
+            
+            do {
+                // 生成随机位置
+                x = Math.max(0, Math.floor(Math.random() * maxX));
+                y = Math.max(0, Math.floor(Math.random() * maxY));
+                
+                // 检查与已有弹窗的重叠度
+                let acceptable = true;
+                for (const existingPopup of allPopups) {
+                    const overlapPercent = calculateOverlap(
+                        x, y, popupWidth, popupHeight,
+                        parseInt(existingPopup.style.left), 
+                        parseInt(existingPopup.style.top),
+                        popupWidth, 
+                        popupHeight
+                    );
+                    
+                    if (overlapPercent > MAX_OVERLAP_PERCENT) {
+                        acceptable = false;
+                        break;
+                    }
+                }
+                
+                if (acceptable) break;
+                
+                retryCount++;
+            } while (retryCount < MAX_RETRY);
+
+            // 设置位置
+            popup.style.left = `${x}px`;
+            popup.style.top = `${y}px`;
+
+            // 添加到页面和数组
+            document.body.appendChild(popup);
+            allPopups.push(popup);
+
+            // 实现拖动功能
+            makeDraggable(popup);
+        }
+
+        // 计算两个矩形的重叠百分比
+        function calculateOverlap(x1, y1, w1, h1, x2, y2, w2, h2) {
+            // 计算重叠区域
+            const overlapX = Math.max(0, Math.min(x1 + w1, x2 + w2) - Math.max(x1, x2));
+            const overlapY = Math.max(0, Math.min(y1 + h1, y2 + h2) - Math.max(y1, y2));
+            const overlapArea = overlapX * overlapY;
+            
+            // 没有重叠
+            if (overlapArea === 0) return 0;
+            
+            // 计算第一个矩形的面积
+            const area1 = w1 * h1;
+            
+            // 计算重叠百分比
+            return (overlapArea / area1) * 100;
+        }
+
+        // 拖动功能实现
+        function makeDraggable(element) {
+            let isDragging = false;
+            let startX, startY, offsetX, offsetY;
+
+            // 触摸事件（手机）
+            element.addEventListener("touchstart", (e) => {
+                const touch = e.touches[0];
+                startX = touch.clientX;
+                startY = touch.clientY;
+                offsetX = parseInt(element.style.left) || 0;
+                offsetY = parseInt(element.style.top) || 0;
+                isDragging = true;
+                element.style.zIndex = 1001;
+            });
+
+            element.addEventListener("touchmove", (e) => {
+                if (!isDragging) return;
+                e.preventDefault();
+                const touch = e.touches[0];
+                const currentX = touch.clientX;
+                const currentY = touch.clientY;
+                const newX = offsetX + (currentX - startX);
+                const newY = offsetY + (currentY - startY);
+                const maxX = window.innerWidth - 200;
+                const maxY = window.innerHeight - 70;
+                element.style.left = `${Math.max(0, Math.min(newX, maxX))}px`;
+                element.style.top = `${Math.max(0, Math.min(newY, maxY))}px`;
+            });
+
+            // 鼠标事件
+            element.addEventListener("mousedown", (e) => {
+                startX = e.clientX;
+                startY = e.clientY;
+                offsetX = parseInt(element.style.left) || 0;
+                offsetY = parseInt(element.style.top) || 0;
+                isDragging = true;
+                element.style.zIndex = 1001;
+            });
+
+            element.addEventListener("mousemove", (e) => {
+                if (!isDragging) return;
+                const currentX = e.clientX;
+                const currentY = e.clientY;
+                const newX = offsetX + (currentX - startX);
+                const newY = offsetY + (currentY - startY);
+                const maxX = window.innerWidth - 200;
+                const maxY = window.innerHeight - 70;
+                element.style.left = `${Math.max(0, Math.min(newX, maxX))}px`;
+                element.style.top = `${Math.max(0, Math.min(newY, maxY))}px`;
+            });
+
+            // 结束拖动
+            ["touchend", "mouseup", "mouseleave"].forEach(event => {
+                element.addEventListener(event, () => {
+                    isDragging = false;
+                    element.style.zIndex = 1000;
+                });
+            });
+        }
+    </script>
+</body>
+</html>
